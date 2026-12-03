@@ -2,7 +2,7 @@
 
 A macOS app that bridges Apple HomeKit with the [Model Context Protocol](https://modelcontextprotocol.io), letting Claude (or other MCP-compatible LLMs) control your smart home devices over natural language.
 
-Built as a Mac Catalyst app using the native HomeKit framework and the [official Swift MCP SDK](https://github.com/modelcontextprotocol/swift-sdk). Runs headless with an optional menu bar status item.
+Built as a Mac Catalyst app using the native HomeKit framework and the [official Swift MCP SDK](https://github.com/modelcontextprotocol/swift-sdk). Runs as a single menu bar app shared by every MCP client.
 
 ## Prerequisites
 
@@ -47,39 +47,45 @@ The built app will be located at:
 
 ## Configuration
 
+HomeKitMCP runs as a single menu bar app (a house icon, dimmed when no client
+is connected) and serves every MCP client over a Unix socket that only your
+user can open:
+
+```
+~/Library/Application Support/HomeKitMCP/mcp.sock
+```
+
+MCP clients connect through `Scripts/hkmcp-connect`, which launches the app if
+it is not running and then bridges the client's stdio to the socket. Copy it
+somewhere stable, e.g. `~/.local/bin/`.
+
 ### Claude Code
 
-Add to `~/.claude/mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "homekit": {
-      "command": "/path/to/HomeKitMCP.app/Contents/MacOS/HomeKitMCP",
-      "args": ["--headless"]
-    }
-  }
-}
+```bash
+claude mcp add homekit -s user -- ~/.local/bin/hkmcp-connect
 ```
 
 ### Claude Desktop
 
-Add to your Claude Desktop MCP config (`~/Library/Application Support/Claude/claude_desktop_config.json`):
-
 ```json
 {
   "mcpServers": {
     "homekit": {
-      "command": "/path/to/HomeKitMCP.app/Contents/MacOS/HomeKitMCP",
-      "args": ["--headless"]
+      "command": "/Users/you/.local/bin/hkmcp-connect"
     }
   }
 }
 ```
 
-Replace `/path/to/` with the actual path to your built `.app` bundle.
+Set `HOMEKIT_MCP_APP` if the app is not at `/Applications/HomeKitMCP.app`.
 
-The `--headless` flag runs the server without the menu bar status item, which is recommended when launched by an MCP client.
+Use **Open at Login** in the menu to keep it running.
+
+### One process per client (`--headless`)
+
+`HomeKitMCP --headless` serves a single client on stdin/stdout and exits when
+stdin closes, with no menu bar item. Every client then starts its own copy of
+the app, so prefer the menu bar app.
 
 ## Capabilities
 
@@ -105,8 +111,8 @@ The `--headless` flag runs the server without the menu bar status item, which is
 | Lights | Power, brightness, hue, saturation | on, off, toggle, set_brightness, set_hue, set_saturation, set_color |
 | Switches / Outlets | Power | on, off, toggle |
 | Fans | Power | on, off, toggle |
-| Locks | Lock state | lock, unlock |
-| Garage Doors | Door state | open, close |
+| Locks | Lock state | lock |
+| Garage Doors | Door state | close |
 | Thermostats | Current temp, target temp, mode | set_temperature, set_thermostat_mode (off/heat/cool/auto) |
 | Temperature Sensors | Temperature | read-only |
 | Humidity Sensors | Humidity | read-only |
@@ -136,16 +142,17 @@ Once configured, you can ask Claude (or any MCP-compatible LLM) things like:
 ## Architecture
 
 ```
-MCP Client (Claude, etc.)
-        | (stdin/stdout JSON-RPC 2.0)
+MCP clients (Claude, etc.)
+        | stdin/stdout -> hkmcp-connect -> Unix socket
+        | (newline-delimited JSON-RPC 2.0, one MCP session per connection)
         v
 +---------------------------+
 |  HomeKitMCP.app            |
 |  (Mac Catalyst)            |
 |                            |
 |  +----------------------+  |
-|  |  MCPServerManager    |  |  <- JSON-RPC over stdio
-|  |  (StdioTransport)    |  |
+|  |  MCPServerManager    |  |  <- one Server per session,
+|  |  (SocketTransport)   |  |     one shared HomeKitManager
 |  +----------+-----------+  |
 |             |              |
 |  +----------v-----------+  |
@@ -174,8 +181,8 @@ MCP Client (Claude, etc.)
 - A paid account ($99/year) provides longer-lived signing
 
 **MCP client can't connect:**
-- Verify the path in your MCP config points to the actual built `.app` bundle
-- Make sure you're pointing to `Contents/MacOS/HomeKitMCP` inside the `.app`
+- Run `hkmcp-connect` in a terminal: it reports if the app did not start listening
+- Set `HOMEKIT_MCP_APP` if the app is not in `/Applications`
 - Check that the app has been run at least once manually to grant HomeKit permission
 
 ## License

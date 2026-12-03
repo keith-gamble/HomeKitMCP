@@ -1,0 +1,23 @@
+#!/bin/sh
+# Connects an MCP client's stdio to the HomeKit MCP menu bar app,
+# launching the app first if it is not running.
+#
+#   claude mcp add homekit -s user -- /path/to/hkmcp-connect
+
+APP="${HOMEKIT_MCP_APP:-/Applications/HomeKitMCP.app}"
+SOCK="$HOME/Library/Application Support/HomeKitMCP/mcp.sock"
+
+if ! nc -U "$SOCK" </dev/null >/dev/null 2>&1; then
+  open -n -g -j -a "$APP" || exit 1
+  i=0
+  until nc -U "$SOCK" </dev/null >/dev/null 2>&1; do
+    i=$((i + 1))
+    if [ "$i" -gt 150 ]; then
+      echo "hkmcp-connect: HomeKitMCP did not start listening on $SOCK" >&2
+      exit 1
+    fi
+    sleep 0.1
+  done
+fi
+
+exec nc -U "$SOCK"

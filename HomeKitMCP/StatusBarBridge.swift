@@ -4,5 +4,8 @@ import Foundation
 /// The plugin's principal class must conform to this protocol.
 @objc(StatusBarBridgeProtocol) protocol StatusBarBridgeProtocol {
     func setupStatusBar()
-    func hideAllWindows()
+    func suppressWindows()
+    func setSessionCount(_ count: Int)
+    func setHomeSummary(_ summary: String)
+    func closeAllWindows()
 }

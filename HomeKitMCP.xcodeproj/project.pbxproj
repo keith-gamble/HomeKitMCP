@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		1754FA7E2F36FA5000C3CD00 /* MCP in Frameworks */ = {isa = PBXBuildFile; productRef = 1754FA7D2F36FA5000C3CD00 /* MCP */; };
+		A1B2C3D40000000000000003 /* Logging in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000000000002 /* Logging */; };
 		1754FA7F2F36FA5100C3CD00 /* MCP in Frameworks */ = {isa = PBXBuildFile; productRef = 1754FA802F36FA5100C3CD00 /* MCP */; };
 		1754FB312F37120000C3CD00 /* StatusBarPlugin.bundle in Embed PlugIns */ = {isa = PBXBuildFile; fileRef = 1754FB222F370E9B00C3CD00 /* StatusBarPlugin.bundle */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -87,6 +88,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1754FA7E2F36FA5000C3CD00 /* MCP in Frameworks */,
+				A1B2C3D40000000000000003 /* Logging in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -152,6 +154,7 @@
 			name = HomeKitMCP;
 			packageProductDependencies = (
 				1754FA7D2F36FA5000C3CD00 /* MCP */,
+				A1B2C3D40000000000000002 /* Logging */,
 			);
 			productName = HomeKitMCP;
 			productReference = 1754FA452F36F53A00C3CD00 /* HomeKitMCP.app */;
@@ -236,6 +239,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				1754FA7C2F36FA4E00C3CD00 /* XCRemoteSwiftPackageReference "swift-sdk" */,
+				A1B2C3D40000000000000001 /* XCRemoteSwiftPackageReference "swift-log" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 1754FA462F36F53A00C3CD00 /* Products */;
@@ -658,6 +662,14 @@
 				minimumVersion = 0.12.1;
 			};
 		};
+		A1B2C3D40000000000000001 /* XCRemoteSwiftPackageReference "swift-log" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/apple/swift-log.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.9.1;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -670,6 +682,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 1754FA7C2F36FA4E00C3CD00 /* XCRemoteSwiftPackageReference "swift-sdk" */;
 			productName = MCP;
+		};
+		A1B2C3D40000000000000002 /* Logging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000001 /* XCRemoteSwiftPackageReference "swift-log" */;
+			productName = Logging;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -1,101 +1,123 @@
-import Combine
 import Dispatch
 import Foundation
 import MCP
 
 @MainActor
-final class MCPServerManager: ObservableObject {
-    private var server: Server?
-    private var serverTask: Task<Void, Never>?
+final class MCPServerManager {
     private let homeKitManager: HomeKitProviding
+    private var isPrepared = false
     private var signalSources: [DispatchSourceSignal] = []
+    private var sessions: [ObjectIdentifier: Server] = [:]
 
-    init(homeKitManager: HomeKitProviding? = nil, startServer: Bool = true) {
+    /// Called on the main actor whenever a socket client connects or leaves.
+    var onSessionCountChange: ((Int) -> Void)?
+    /// Called before the process exits (the menu bar app removes its socket here).
+    var onShutdown: (() -> Void)?
+
+    /// `startServer` is kept for the tests; pass `true` to serve stdio straight away.
+    init(homeKitManager: HomeKitProviding? = nil, startServer: Bool = false) {
         self.homeKitManager = homeKitManager ?? HomeKitManager()
         if startServer {
-            serverTask = Task {
-                await self.startServer()
-            }
+            Task { await self.runStdio() }
         }
     }
 
-    func startServer() async {
+    /// Loads HomeKit once; every session shares it.
+    func prepare() async {
+        guard !isPrepared else { return }
+        isPrepared = true
         setupSignalHandlers()
         Log.info("Starting HomeKit MCP server...")
-
-        // Initialize HomeKit first
         await homeKitManager.start()
+    }
 
-        // Create MCP server
+    /// e.g. "My Home · 29 accessories", for the menu bar.
+    var homeSummary: String {
+        let homes = homeKitManager.listHomes()
+        guard let home = homes.first(where: { $0["isPrimary"] as? Bool == true }) ?? homes.first else {
+            return "No homes"
+        }
+        let name = home["name"] as? String ?? "Home"
+        let devices = homeKitManager.listDevices(homeName: name, roomName: nil, type: nil).count
+        return "\(name) · \(devices) accessories"
+    }
+
+    private func makeServer() async -> Server {
         let server = Server(
             name: "HomeKitMCP",
-            version: "1.0.0",
+            version: "1.1.0",
             capabilities: .init(tools: .init(listChanged: false))
         )
-        self.server = server
-
-        // Register tool handlers
         await registerToolHandlers(server: server)
+        return server
+    }
 
-        // Start transport
-        let transport = StdioTransport()
+    /// Headless mode: a single client on stdin/stdout; exits when stdin closes.
+    func runStdio() async {
+        await prepare()
+        let server = await makeServer()
         do {
-            try await server.start(transport: transport)
+            try await server.start(transport: StdioTransport())
             Log.info("MCP server started on stdio")
             await server.waitUntilCompleted()
             Log.info("MCP server stopped (stdin closed), exiting process")
             exit(0)
         } catch {
-            if Task.isCancelled {
-                Log.info("MCP server task cancelled")
-            } else {
-                Log.error("MCP server failed: \(error)")
-            }
+            Log.error("MCP server failed: \(error)")
             exit(1)
+        }
+    }
+
+    /// Menu bar mode: one MCP session per accepted socket connection.
+    func serve(socket fd: Int32) {
+        Task {
+            let server = await makeServer()
+            let key = ObjectIdentifier(server)
+            do {
+                try await server.start(transport: SocketTransport(fileDescriptor: fd))
+            } catch {
+                Log.error("Session failed to start: \(error)")
+                close(fd)
+                return
+            }
+            sessions[key] = server
+            onSessionCountChange?(sessions.count)
+            Log.info("Session connected (\(sessions.count) open)")
+
+            await server.waitUntilCompleted()
+            await server.stop()
+            sessions[key] = nil
+            onSessionCountChange?(sessions.count)
+            Log.info("Session closed (\(sessions.count) open)")
         }
     }
 
     // MARK: - Signal Handling
 
     private func setupSignalHandlers() {
-        // Ignore default signal behavior so we can handle them ourselves
         signal(SIGINT, SIG_IGN)
         signal(SIGTERM, SIG_IGN)
-
-        let sigintSource = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
-        let sigtermSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-
-        sigintSource.setEventHandler { [weak self] in
-            Log.info("Received SIGINT, shutting down…")
-            guard let self else { return }
-            Task { @MainActor in await self.shutdown() }
+        signalSources = [SIGINT, SIGTERM].map { sig in
+            let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+            source.setEventHandler { [weak self] in
+                Log.info("Received signal \(sig), shutting down…")
+                guard let self else { exit(0) }
+                Task { @MainActor in await self.shutdown() }
+            }
+            source.resume()
+            return source
         }
-
-        sigtermSource.setEventHandler { [weak self] in
-            Log.info("Received SIGTERM, shutting down…")
-            guard let self else { return }
-            Task { @MainActor in await self.shutdown() }
-        }
-
-        sigintSource.resume()
-        sigtermSource.resume()
-
-        signalSources = [sigintSource, sigtermSource]
     }
 
     // MARK: - Shutdown
 
     func shutdown() async {
         Log.info("Graceful shutdown started…")
-
-        if let server {
+        for server in sessions.values {
             await server.stop()
-            Log.info("MCP server stopped cleanly")
         }
-
-        serverTask?.cancel()
-        serverTask = nil
-
+        sessions.removeAll()
+        onShutdown?()
         Log.info("Graceful shutdown complete, exiting process")
         exit(0)
     }

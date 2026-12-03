@@ -5,7 +5,8 @@ import Foundation
 enum StatusBarLoader {
     static private(set) var bridge: StatusBarBridgeProtocol?
 
-    static func load() {
+    /// Loads the plugin. With `statusItem: false` it only keeps UIKit windows off screen.
+    static func load(statusItem: Bool = true) {
         guard bridge == nil else { return }
 
         guard let plugInsURL = Bundle.main.builtInPlugInsURL else {
@@ -36,8 +37,11 @@ enum StatusBarLoader {
         }
 
         bridge = instance
-        instance.setupStatusBar()
-        Log.info("StatusBarLoader: menu bar item active")
+        instance.suppressWindows()
+        if statusItem {
+            instance.setupStatusBar()
+            Log.info("StatusBarLoader: menu bar item active")
+        }
     }
 }
 #endif
